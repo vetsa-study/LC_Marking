@@ -17,7 +17,7 @@ In the current implementation, a modified approach is used in which 3 contiguous
 * 2 = Left LC
 * 3 = Pontine Tegmentum
 
-A per subject value can be summarized with multiple methods (e.g., maximum value only, average of all 3 slices, average of top 2 slices, average of rostral 2 slices, single most rostral slice, middle slice, and single most caudal slice). Based on findings that there is a rostral-caudal gradient of LC vulnerability (van Egroo et al., 2023), the rostral 2 method is currently recommended.
+A per subject value can be summarized with multiple methods (e.g., maximum value only, average of all 3 slices, average of top 2 slices, average of rostral 2 slices, single most rostral slice, middle slice, and single most caudal slice). 
 
 These scripts additionally assume that two raters mark each image. The final CNR values are obtained by averaging across raters. For QC purposes, a file containing the differences in CNR values between raters will also be produced. This file can be checked for large discrepancies that may indicate an error in marking or need for harmonization in marking rules. 
 
@@ -39,7 +39,7 @@ python lc_calc_cnr.py -i /path/to/subject/lc_fse.nii.gz -m /path/to/subject/mark
 
 To calculate LC<sub>cnr</sub> for multiple subjects, the script assumes the same name is used for all markings. FOr example, you may wish to use each rater's initials as a filename (e.g., LC_ROI_JE.nii.gz). The following command can be used:
 ```
-python lc_calc_multiple_cnr.py -d /path/to/data/directory -m marking_filename -s subject_list.txt -o /path/to/output/directory
+python lc_calc_multiple_cnr.py -d /path/to/data/directory -m marking_filename -s `cat subject_list.txt`
 ```
 
 To gather LC<sub>cnr</sub> values for all subjects into a single spreadsheet, the following command can be used:
@@ -50,6 +50,24 @@ python lc_gather_cnr.py /path/to/data/directory -o /path/to/output/file
 The subject list file should be a text file with one subject per line. The data directory should contain all subject folders. Each subject folder should contain the LC image and marking image for each subject. The output directory should be the folder where files contains LC<sub>cnr</sub> and individual ROI values will be written for each subject. This defaults to the subject folder. The output file will be a spreadsheet that will contain the gathered LC<sub>cnr</sub> values for all subjects.
 
 The scripts can be run with the -h flag to see a list of all options.
+
+## Error checks and QC output
+Every marking is checked before CNR is saved. The checks (`utils/lc_error_checks.py`) are:
+- Labels 1, 2 and 3 are all present and no other label values are used
+- Each label is marked on exactly 3 slices, the same slices for every label, and the slices are contiguous
+- Label 1 is the right LC and label 2 the left LC
+- PT is equidistant from the two LC ROIs and starts 6 voxels ventral to the most ventral LC ROI
+- LC ROIs have 5 voxels and PT has 100 voxels on each slice
+
+Label numbers are defined once in `utils/labels.py` and used by both the checks and the CNR calculation.
+
+**Left/right is judged in anatomical space.** The mask is always interpreted using the LC image's orientation (the mask's own header is only checked against it), then both are reoriented to RAS+ before any checks or values are extracted. This works whether the image is stored in radiological or neurological order. A mask whose dimensions or stored orientation disagree with the image fails; a mask with no stored orientation gets a warning and uses the image's.
+
+**Error reporting.** If a marking fails any check, the normal `<mask>.txt` is not written. Values are written to `<mask>_FAILED.txt` for inspection, and `lc_gather_cnr.py` ignores it. If an older passing `<mask>.txt` exists alongside a newer `_FAILED.txt`, the gather step ignores both. Once the marking is fixed and passes, `<mask>.txt` is written and the `_FAILED.txt` is removed. Use `--allow-errors` only if you deliberately want to save values from a marking that fails.
+
+- Warnings (yellow) and errors (bold red) are printed to the terminal, prefixed with the subject and mask name. Full details still go to each subject's `calc_cnr_<mask>.log`. Colour is turned off automatically when output is redirected to a file, or if the `NO_COLOR` environment variable is set.
+- `lc_calc_multiple_cnr.py` ends with a **QC summary** listing every subject that failed or was missing files, writes the same list to `<data dir>/logs/qc_failures_<mask>_<timestamp>.csv`, and exits with status 1 if anything failed.
+- `lc_gather_cnr.py` checks each results file (3 contiguous slices, required columns, no missing values) before using it, and ends with a summary of every subject or file it left out (also saved to `<data dir>/logs/`).
 
 *Note for internal VETSA use: The copy_reorient.sh script must be run to prior to marking. Raw dicom data is converted to mgz as part of the CMIG processing pipeline. The mgz files are copied to the VETSA NAS, converted to nifti, and reoriented to standard orientation. These re-oriented nifti files are used for marking. Paths are hard-coded, so ensure they are correct prior to use.*
 
